@@ -1,5 +1,6 @@
 
 import argparse
+from pathlib import Path
 import json
 import sys
 import uuid
@@ -250,6 +251,28 @@ def pick_freebie(freebies, claim_all):
     return avail[:1]
 
 
+def saved_validation(player_id, country):
+    """Use only a successful result for this player and country."""
+    output = Path(__file__).parent / "output"
+    for path in sorted(output.glob("claim-????-??-??.json"), reverse=True):
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(saved, dict) or saved.get("ok") is not True:
+            continue
+        if saved.get("player_id") != player_id or saved.get("country") != country:
+            continue
+        profile, meta = saved.get("profile"), saved.get("resolved")
+        if not isinstance(profile, dict) or not isinstance(meta, dict):
+            continue
+        short_id = profile.get("shortId")
+        if (meta.get("country") == country and isinstance(short_id, str)
+                and len(short_id) == 6 and short_id.isalnum()):
+            return profile, meta
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description="Claim CODM store DAILY GIFT (secret cache)")
     ap.add_argument("player_id", help="your in-game Player ID or short ID")
@@ -268,6 +291,14 @@ def main():
     exit_code = 0
 
     profile, err, meta = validate(args.player_id, args.country, args.region)
+    if err and err.startswith("validate via ") and (
+        ": HTTP 404 " in err or ": HTTP 503 " in err
+    ):
+        cached = saved_validation(args.player_id, args.country.upper())
+        if cached:
+            profile, meta = cached
+            out["lookup_warning"] = err
+            err = None
     if err:
         out.update({"ok": False, "step": "validate", "error": err})
         print(json.dumps(out, indent=2) if args.json else err)
