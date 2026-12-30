@@ -1,0 +1,8 @@
+{
+  "player_id": "UID",
+  "region": "auto",
+  "country_guess": "IN",
+  "ok": false,
+  "step": "validate",
+  "error": "validate via af: HTTP 503 {}"
+}
